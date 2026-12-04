@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-apple.png">
+<title>Cadastro de ovitrampas</title>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+  <div class="conteudo">
+    <main>
+      <header class="titulo-pagina">
+        <div>
+          <h1>Cadastro de ovitrampas</h1>
+          <p>Preencha os dados da nova ovitrampa. Ela passa a valer na hora no formulário de visitas.</p>
+        </div>
+      </header>
+
+      <div id="alerta-status" class="alerta erro" role="alert" hidden></div>
+      <div id="aviso" role="status" hidden></div>
+
+      <section aria-labelledby="t-cadastro">
+        <h2 id="t-cadastro" class="passo"><span class="num" data-icone="mais"></span> Dados da ovitrampa</h2>
+        <form id="form-cadastro" class="empilhado" novalidate>
+          <fieldset>
+            <legend><span class="ic-leg" data-icone="tag"></span>Identificação</legend>
+            <div class="grade">
+              <div class="campo">
+                <label for="f_id">Id da ovitrampa *</label>
+                <input id="f_id" name="id" type="text" autocomplete="off" spellcheck="false" placeholder="Ex.: REC1001" maxlength="8">
+                <small class="dica" id="dica_id">3 letras e 4 números.</small>
+              </div>
+              <div class="campo">
+                <label for="f_ds">DS (Distrito Sanitário) *</label>
+                <select id="f_ds" name="ds"><option value="">Selecione...</option></select>
+              </div>
+              <div class="campo">
+                <label for="f_local">Bairro *</label>
+                <select id="f_local" name="id_local" disabled><option value="">Escolha primeiro o DS</option></select>
+                <small class="dica" id="dica_bairro"></small>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend><span class="ic-leg" data-icone="pin"></span>Localização</legend>
+            <div class="grade">
+              <div class="campo" style="grid-column: 1 / -1">
+                <label for="f_endereco">Endereço *</label>
+                <input id="f_endereco" name="endereco" type="text" autocomplete="off" maxlength="150" placeholder="Rua, número">
+              </div>
+              <div class="campo">
+                <label for="f_latitude">Latitude *</label>
+                <input id="f_latitude" name="latitude" type="text" inputmode="decimal" autocomplete="off" placeholder="-8,0518288">
+                <small class="dica" id="dica_latitude"></small>
+              </div>
+              <div class="campo">
+                <label for="f_longitude">Longitude *</label>
+                <input id="f_longitude" name="longitude" type="text" inputmode="decimal" autocomplete="off" placeholder="-34,8722001">
+                <small class="dica" id="dica_longitude"></small>
+              </div>
+            </div>
+            <p class="dica" style="margin:10px 0 0">Aceita ponto ou vírgula e o sinal negativo é automático. Só são aceitas coordenadas do Recife.
+              Não pode haver duas ovitrampas com o mesmo Id nem com a mesma coordenada.</p>
+          </fieldset>
+
+          <div class="acoes" style="margin-top:20px">
+            <button type="submit" id="btn-cadastrar">Cadastrar ovitrampa</button>
+            <button type="button" id="btn-limpar" class="sec">Limpar</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/comum.js"></script>
+<script src="/offline.js"></script>
+<script>
+const eu = exigirLogin(["analista", "admin"]);
+const form = $("form-cadastro");
+const aviso = $("aviso");
+let CFG = null;
+let LOC = {};   // {DS: [{id_local, rotulo}]}
+
+function avisar(texto, tipo) {
+  aviso.hidden = !texto;
+  aviso.className = "alerta " + (tipo || "");
+  aviso.replaceChildren();
+  if (texto) {
+    const p = document.createElement("p");
+    p.style.margin = "0"; p.textContent = texto;
+    aviso.append(p);
+    aviso.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+const FORMATO_ID = /^[A-Z]{3} ?\d{4}$/;
+
+// Id: letras sempre maiúsculas enquanto digita
+$("f_id").addEventListener("input", ev => {
+  ev.target.value = ev.target.value.toUpperCase();
+  mensagem($("dica_id"), "3 letras e 4 números.", "dica");
+});
+
+async function conferirId() {
+  const dica = $("dica_id");
+  const valor = $("f_id").value.trim();
+  if (!valor) { mensagem(dica, "3 letras e 4 números.", "dica"); return true; }
+  if (!FORMATO_ID.test(valor)) { mensagem(dica, "O Id precisa ter 3 letras e 4 números, por exemplo REC1001.", "dica erro"); return false; }
+  try {
+    const r = await http(API + "/ovitrampas?q=" + encodeURIComponent(valor), "GET");
+    const igual = r.resultados.find(o => chaveId(o.id) === chaveId(valor));
+    if (igual) { mensagem(dica, "Este Id já está cadastrado (" + igual.ds + ", " + igual.bairro + ").", "dica erro"); return false; }
+    mensagem(dica, "Id disponível.", "dica ok");
+  } catch (e) { mensagem(dica, "", "dica"); }
+  return true;
+}
+$("f_id").addEventListener("blur", conferirId);
+
+function listarBairros() {
+  const sel = $("f_local");
+  const ds = $("f_ds").value;
+  const lista = LOC[ds] || [];
+  sel.replaceChildren(new Option(ds ? "Selecione..." : "Escolha primeiro o DS", ""), ...lista.map(l => new Option(l.rotulo, l.id_local)));
+  sel.disabled = !ds;
+  mensagem($("dica_bairro"), ds ? lista.length + " bairros/áreas em " + ds + "." : "", "dica");
+}
+$("f_ds").addEventListener("change", listarBairros);
+
+// Coordenada: dica imediata (o servidor confere de novo)
+function numeroCoordenada(texto) {
+  const n = -Math.abs(parseFloat(String(texto).trim().replace(",", ".")));
+  return Number.isFinite(n) ? n : null;
+}
+function conferirCoordenada(campo, indice, nome) {
+  const el = $("f_" + campo), dica = $("dica_" + campo);
+  const texto = el.value.trim();
+  if (!texto) { mensagem(dica, "", "dica"); return true; }
+  const n = numeroCoordenada(texto);
+  const [min, max] = CFG.regiao[indice];
+  if (n === null) { mensagem(dica, nome + " precisa ser um número.", "dica erro"); return false; }
+  if (n < min || n > max) { mensagem(dica, nome + " fora da região do Recife (" + String(min).replace(".", ",") + " a " + String(max).replace(".", ",") + ").", "dica erro"); return false; }
+  mensagem(dica, "", "dica");
+  return true;
+}
+$("f_latitude").addEventListener("blur", () => conferirCoordenada("latitude", "lat", "A latitude"));
+$("f_longitude").addEventListener("blur", () => conferirCoordenada("longitude", "lon", "A longitude"));
+
+function limpar() {
+  form.reset();
+  listarBairros();
+  mensagem($("dica_id"), "3 letras e 4 números.", "dica");
+  mensagem($("dica_latitude"), "", "dica"); mensagem($("dica_longitude"), "", "dica");
+}
+$("btn-limpar").onclick = () => { limpar(); avisar(""); $("f_id").focus(); };
+
+form.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const botao = $("btn-cadastrar");
+  botao.disabled = true;
+  try {
+    const dados = Object.fromEntries(new FormData(form));
+    const r = await http(API + "/ovitrampas", "POST", dados);
+    const o = r.ovitrampa;
+    // Mantém DS e bairro para cadastrar várias seguidas; limpa o que é de cada ovitrampa.
+    ["f_id", "f_latitude", "f_longitude", "f_endereco"].forEach(id => { $(id).value = ""; });
+    mensagem($("dica_id"), "3 letras e 4 números.", "dica");
+    avisar("Ovitrampa " + o.id + " cadastrada (" + o.ds + ", " + o.bairro + ").", "ok");
+    $("f_id").focus();
+  } catch (e) {
+    avisar(e.message, "erro");
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+async function iniciar() {
+  verificarServidor();
+  try {
+    CFG = await http(API + "/config", "GET");
+    const r = await http(API + "/locais", "GET");
+    LOC = r.locais;
+    $("f_ds").replaceChildren(new Option("Selecione...", ""), ...r.distritos.map(d => new Option(d, d)));
+  } catch (e) {
+    avisar(e.message, "erro");
+  }
+}
+iniciar();
+</script>
+</body>
+</html>

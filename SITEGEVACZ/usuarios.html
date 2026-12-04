@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-apple.png">
+<title>Usuários · Ovitrampas</title>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+  <div class="conteudo">
+    <main>
+      <header class="titulo-pagina">
+        <div>
+          <h1>Usuários</h1>
+          <p>Cadastre quem pode entrar. A senha provisória é a matrícula; no primeiro acesso a pessoa precisa trocá-la.</p>
+        </div>
+      </header>
+      <div id="aviso" role="status" hidden></div>
+
+      <section aria-labelledby="t-novo">
+        <h2 id="t-novo" class="passo"><span class="num" data-icone="mais"></span> Novo usuário</h2>
+        <form id="form-novo" class="empilhado" novalidate>
+          <div class="grade">
+            <div class="campo"><label for="n_matricula">Matrícula *</label>
+              <input id="n_matricula" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"></div>
+            <div class="campo"><label for="n_nome">Nome *</label>
+              <input id="n_nome" type="text" autocomplete="off" maxlength="150"></div>
+            <div class="campo"><label for="n_papel">Perfil *</label>
+              <select id="n_papel"><option value="analista">Analista</option><option value="admin">Administrador</option></select>
+              <small class="dica">Agentes entram pela importação abaixo (ficam ligados ao cadastro de agentes).</small></div>
+          </div>
+          <div class="acoes" style="margin-top:16px"><button type="submit" id="btn-criar">Cadastrar usuário</button></div>
+        </form>
+      </section>
+
+      <section aria-labelledby="t-importar">
+        <h2 id="t-importar" class="passo"><span class="num" data-icone="pessoas"></span> Agentes</h2>
+        <p style="margin-top:0">Cria um usuário para cada agente que tem matrícula no cadastro, com a matrícula como senha provisória.
+          Quem já existe não é alterado e pode repetir sem medo.</p>
+        <div class="acoes"><button type="button" id="btn-importar" class="roxo">Criar usuários dos agentes</button></div>
+        <ul id="resultado-importar" class="lista-simples"></ul>
+      </section>
+
+      <section aria-labelledby="t-lista">
+        <h2 id="t-lista" class="passo"><span class="num" data-icone="lupa"></span> Usuários cadastrados <span class="contador" id="contador"></span></h2>
+        <div class="campo" style="max-width:420px;margin-bottom:14px">
+          <label for="busca">Buscar por nome ou matrícula</label>
+          <input id="busca" type="search" autocomplete="off" placeholder="Ex.: 12345 ou Maria">
+        </div>
+        <div class="tabela">
+          <table>
+            <thead><tr><th class="fixa">Nome</th><th>Matrícula</th><th>Perfil</th><th>Situação</th><th>Ações</th></tr></thead>
+            <tbody id="corpo"></tbody>
+          </table>
+        </div>
+        <p class="estado-vazio" id="vazio" hidden>Nenhum usuário encontrado.</p>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/comum.js"></script>
+<script src="/offline.js"></script>
+<script>
+const eu = exigirLogin(["admin"]);
+const aviso = $("aviso");
+const ROTULO = { agente: "Agente", analista: "Analista", admin: "Administrador" };
+function avisar(texto, tipo) {
+  aviso.hidden = !texto; aviso.className = "alerta " + (tipo || ""); aviso.textContent = texto || "";
+  if (texto) aviso.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function celula(tr, texto, classe) { const td = document.createElement("td"); td.textContent = texto; if (classe) td.className = classe; tr.append(td); return td; }
+function botao(texto, classe, fazer) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "mini " + classe; b.textContent = texto;
+  b.addEventListener("click", async () => { b.disabled = true; try { await fazer(); } finally { b.disabled = false; } });
+  return b;
+}
+
+async function agir(promessa, ok) {
+  try { await promessa; avisar(ok, "ok"); await listar(); }
+  catch (e) { avisar(e.message, "erro"); }
+}
+
+async function listar() {
+  const q = $("busca").value.trim();
+  const r = await http(API + "/usuarios?q=" + encodeURIComponent(q), "GET");
+  $("contador").textContent = "(" + r.total + (r.total > r.usuarios.length ? ", mostrando " + r.usuarios.length : "") + ")";
+  const corpo = $("corpo"); corpo.replaceChildren();
+  r.usuarios.forEach(u => {
+    const tr = document.createElement("tr");
+    celula(tr, u.nome, "fixa"); celula(tr, u.matricula);
+    const tdp = document.createElement("td");
+    const sel = document.createElement("select"); sel.setAttribute("aria-label", "Perfil de " + u.nome); sel.style.minWidth = "150px";
+    ["agente", "analista", "admin"].forEach(p => { if (p === "agente" && u.id_agente == null && u.papel !== "agente") return; sel.append(new Option(ROTULO[p], p)); });
+    sel.value = u.papel;
+    sel.addEventListener("change", () => agir(http(API + "/usuarios/" + u.id_usuario, "PUT", { papel: sel.value }), "Perfil de " + u.nome + " alterado.").catch(() => null));
+    tdp.append(sel); tr.append(tdp);
+    celula(tr, (u.ativo ? "Ativo" : "Desativado") + (u.trocar_senha ? " · senha provisória" : ""));
+    const tda = document.createElement("td"); tda.className = "botoes";
+    tda.append(
+      botao("Redefinir senha", "editar", async () => {
+        if (!confirm("Voltar a senha de " + u.nome + " para a matrícula? Ela terá que trocar no próximo acesso.")) return;
+        await agir(http(API + "/usuarios/" + u.id_usuario + "/redefinir", "POST", {}), "Senha de " + u.nome + " redefinida para a matrícula.");
+      }),
+      botao(u.ativo ? "Desativar" : "Ativar", u.ativo ? "perigo" : "editar", async () => {
+        await agir(http(API + "/usuarios/" + u.id_usuario, "PUT", { ativo: !u.ativo }), u.nome + (u.ativo ? " desativado." : " ativado."));
+      }));
+    tr.append(tda);
+    corpo.append(tr);
+  });
+  $("vazio").hidden = r.usuarios.length > 0;
+}
+
+$("form-novo").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const b = $("btn-criar"); b.disabled = true;
+  try {
+    const r = await http(API + "/usuarios", "POST", { matricula: $("n_matricula").value, nome: $("n_nome").value, papel: $("n_papel").value });
+    avisar("Usuário " + r.usuario.nome + " cadastrado. Senha provisória: a matrícula " + r.usuario.matricula + ".", "ok");
+    $("n_matricula").value = ""; $("n_nome").value = ""; $("n_matricula").focus();
+    await listar();
+  } catch (e) { avisar(e.message, "erro"); }
+  finally { b.disabled = false; }
+});
+
+$("btn-importar").addEventListener("click", async () => {
+  const b = $("btn-importar"); b.disabled = true;
+  try {
+    const r = await http(API + "/usuarios/importar-agentes", "POST", {}, { limite: 120000 });
+    const ul = $("resultado-importar"); ul.replaceChildren();
+    [["criados", r.criados + " usuário(s) criado(s)."], ["ja_existiam", r.ja_existiam + " já existiam."],
+     ["sem_matricula", r.sem_matricula + " agente(s) sem matrícula no cadastro de agentes: só poderão entrar depois que a matrícula for preenchida lá e a importação for repetida."],
+     ["matricula_invalida", r.matricula_invalida + " com matrícula inválida."]].forEach(([k, t]) => {
+      if (r[k]) { const li = document.createElement("li"); li.textContent = t; ul.append(li); } });
+    avisar("Importação concluída.", "ok");
+    await listar();
+  } catch (e) { avisar(e.message, "erro"); }
+  finally { b.disabled = false; }
+});
+
+let espera = null;
+$("busca").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(() => listar().catch(e => avisar(e.message, "erro")), 300); });
+if (eu) { verificarServidor(); listar().catch(e => avisar(e.message, "erro")); }
+</script>
+</body>
+</html>

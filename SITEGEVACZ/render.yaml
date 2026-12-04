@@ -1,0 +1,20 @@
+# Publicação no Render (Blueprint). Passos no README, seção "Publicar na internet".
+# O banco continua sendo o Neon: cole a DATABASE_URL no painel do Render (não escreva a senha neste arquivo).
+services:
+  - type: web
+    name: ovitrampas
+    runtime: python
+    plan: starter            # US$ 7/mês, sempre ligado. O plano free "dorme" depois de 15 min parado (a 1ª visita espera ~1 min).
+    # region: oregon         # escolha a MESMA região do seu projeto no Neon (mais rápido). Não dá para mudar depois.
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 2 --threads 4 --timeout 60 --access-logfile -
+    healthCheckPath: /api/ping
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # você cola no painel
+      - key: SECRET_KEY
+        generateValue: true  # o Render cria uma vez e mantém
+      - key: COOKIE_SEGURO
+        value: "1"
+      - key: ADMIN_INICIAL
+        sync: false          # ex.: 12345:Maria Souza  (só para o 1º acesso; apague depois)

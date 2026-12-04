@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-apple.png">
+<title>Entrar · Ovitrampas</title>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body class="sem-menu">
+<main class="entrada">
+  <div class="cartao-entrada">
+    <img class="logo-entrada" src="/img/logo-pino.webp" alt="" width="64" height="64">
+    <h1>Ovitrampas</h1>
+    <p class="suave">Entre com a sua matrícula e senha.</p>
+    <div id="aviso" role="alert" hidden></div>
+    <form id="form-login" class="empilhado" novalidate>
+      <div class="campo">
+        <label for="f_matricula">Matrícula</label>
+        <input id="f_matricula" name="matricula" type="text" autocomplete="username" autocapitalize="characters" spellcheck="false" required>
+      </div>
+      <div class="campo" style="margin-top:14px">
+        <label for="f_senha">Senha</label>
+        <input id="f_senha" name="senha" type="password" autocomplete="current-password" required>
+        <small class="dica">No primeiro acesso a senha é a sua matrícula; o sistema pede para trocar.</small>
+      </div>
+      <div class="acoes" style="margin-top:18px"><button type="submit" id="btn-entrar">Entrar</button></div>
+    </form>
+    <p class="dica" id="estado-rede" role="status"></p>
+  </div>
+</main>
+<script src="/comum.js"></script>
+<script src="/offline.js"></script>
+<script>
+const aviso = $("aviso");
+function avisar(texto, tipo) { aviso.hidden = !texto; aviso.className = "alerta " + (tipo || ""); aviso.textContent = texto || ""; }
+const destino = () => {
+  const v = new URLSearchParams(location.search).get("volta") || "/";
+  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/login") ? v : "/";   // só caminhos do próprio site
+};
+$("estado-rede").textContent = navigator.onLine === false ? "Sem rede: só entra quem já entrou antes neste aparelho." : "";
+window.addEventListener("offline", () => { $("estado-rede").textContent = "Sem rede: só entra quem já entrou antes neste aparelho."; });
+window.addEventListener("online", () => { $("estado-rede").textContent = ""; });
+
+// Já entrou e quer só continuar (por exemplo, chegou aqui por engano)
+if (perfil() && !new URLSearchParams(location.search).get("volta")) { /* deixa trocar de usuário */ }
+
+$("form-login").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const matricula = $("f_matricula").value.trim(), senha = $("f_senha").value;
+  if (!matricula || !senha) { avisar("Informe a matrícula e a senha.", "erro"); return; }
+  const botao = $("btn-entrar");
+  botao.disabled = true; avisar("");
+  try {
+    let usuario = null;
+    try {
+      usuario = (await http(API + "/login", "POST", { matricula, senha }, { semRedirecionar: true })).usuario;
+    } catch (e) {
+      if (!e.rede) throw e;                                          // senha errada, bloqueio etc.: mostra o motivo
+      usuario = await Credencial.conferir(matricula, senha);          // sem rede: confere com o que ficou guardado no aparelho
+      if (!usuario) {
+        const conhece = await Credencial.temCredencial(matricula);
+        throw new Error(conhece ? "Senha incorreta." : "Sem rede, e este aparelho ainda não conhece esta matrícula. Entre uma vez com rede.");
+      }
+      guardarPerfil(usuario);
+      location.replace(destino());
+      return;
+    }
+    guardarPerfil(usuario);
+    if (usuario.trocar_senha) { location.replace("/senha"); return; }  // senha provisória: nada fica guardado até trocar
+    try { await Credencial.guardar(usuario, senha); } catch (e) { /* sem banco local: só não entra sem rede */ }
+    location.replace(destino());
+  } catch (e) {
+    avisar(e.message, "erro");
+    botao.disabled = false;
+    $("f_senha").select();
+  }
+});
+$("f_matricula").focus();
+</script>
+</body>
+</html>

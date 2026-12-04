@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-apple.png">
+<title>Ovitrampas · Início</title>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+  <div class="conteudo">
+    <main>
+      <header class="titulo-pagina hero">
+        <div>
+          <h1>Monitoramento de Ovitrampas</h1>
+          <p id="subtitulo">Acompanhe as ovitrampas, as visitas e a coleta de dados para o controle do <em>Aedes aegypti</em>.</p>
+          <div class="filtro-periodo" role="group" aria-label="Período" data-papeis="analista admin">
+            <label><span data-icone="calendario"></span> Ano <select id="sel-ano" disabled></select></label>
+            <label>Ciclo <select id="sel-ciclo" disabled></select></label>
+          </div>
+        </div>
+        <img class="hero-img" src="/img/hero-dashboard.webp" width="300" height="232" alt="Ilustração de uma pessoa em pé diante de um monitor que mostra um gráfico de linhas em alta">
+      </header>
+
+      <div class="caixa-usuario" id="caixa-usuario">
+        <span class="ic-leg" data-icone="pessoas"></span>
+        <div><strong id="u-nome">—</strong><small id="u-papel"></small></div>
+        <div class="botoes" style="margin-left:auto">
+          <a class="botao sec mini" href="/senha">Alterar senha</a>
+          <button type="button" class="sec mini" id="btn-sair"><span data-icone="sair"></span> Sair</button>
+        </div>
+      </div>
+
+      <div class="status-bancos" aria-label="Conexão" data-papeis="analista admin">
+        <div class="status-card" id="card-banco">
+          <span class="ponto"></span>
+          <div><strong>Banco de dados</strong><small>Verificando...</small></div>
+          <span data-icone="banco" style="margin-left:auto"></span>
+        </div>
+      </div>
+
+      <nav class="atalhos" aria-label="Atalhos">
+        <a class="atalho" href="/visitas" data-papeis="agente">
+          <span class="icone" data-icone="prancheta"></span>
+          <div><h2>Registrar visita</h2><p>Funciona sem rede: a visita fica no aparelho e sobe quando a rede voltar.</p></div>
+          <span class="seta" data-icone="seta"></span>
+        </a>
+        <a class="atalho" href="/pendentes" data-papeis="analista admin">
+          <span class="icone" data-icone="relogio"></span>
+          <div><h2>Pendentes de contagem</h2><p>Informe a data e a quantidade de ovos das visitas registradas pelos agentes.</p></div>
+          <span class="seta" data-icone="seta"></span>
+        </a>
+        <a class="atalho" id="atalho-coleta" href="/coleta" data-papeis="analista admin">
+          <span class="icone" data-icone="visitas"></span>
+          <div><h2>Ciclos (edição completa)</h2><p>Consulte e edite as visitas de um ciclo: agente, datas, observação e ovos.</p></div>
+          <span class="seta" data-icone="seta"></span>
+        </a>
+        <a class="atalho" href="/cadastro" data-papeis="analista admin">
+          <span class="icone" data-icone="ovitrampa"></span>
+          <div><h2>Cadastro de ovitrampas</h2><p>Registre novas ovitrampas e mantenha o cadastro atualizado.</p></div>
+          <span class="seta" data-icone="seta"></span>
+        </a>
+        <a class="atalho" href="/usuarios" data-papeis="admin">
+          <span class="icone" data-icone="pessoas"></span>
+          <div><h2>Usuários</h2><p>Cadastre agentes e analistas, redefina senhas e controle o acesso.</p></div>
+          <span class="seta" data-icone="seta"></span>
+        </a>
+      </nav>
+
+      <div class="kpis" aria-label="Indicadores" data-papeis="analista admin">
+        <div class="kpi"><span class="icone" data-icone="ovitrampa"></span>
+          <div><span class="rotulo">Ovitrampas cadastradas</span><strong id="kpi-ovitrampas">—</strong></div></div>
+        <div class="kpi"><span class="icone lilas" data-icone="pessoas"></span>
+          <div><span class="rotulo" id="rotulo-agentes">Agentes cadastrados</span><strong id="kpi-agentes">—</strong></div></div>
+        <div class="kpi"><span class="icone" data-icone="calendario"></span>
+          <div><span class="rotulo" id="rotulo-visitas">Visitas no ciclo</span><strong id="kpi-visitas">—</strong></div></div>
+        <div class="kpi"><span class="icone lilas" data-icone="relogio"></span>
+          <div><span class="rotulo" id="rotulo-pendentes">Aguardando contagem</span><strong id="kpi-pendentes">—</strong></div></div>
+      </div>
+
+      <p class="rodape-links" data-papeis="analista admin">O ano e o ciclo escolhidos aqui abrem já selecionados na página de ciclos.</p>
+    </main>
+  </div>
+</div>
+<script src="/comum.js"></script>
+<script src="/offline.js"></script>
+<script>
+const eu = exigirLogin();
+const numero = n => (n === null || n === undefined ? "—" : Number(n).toLocaleString("pt-BR"));
+const doisDigitos = n => String(n).padStart(2, "0");
+let resumo = null;
+const gestor = eu && ["analista", "admin"].includes(eu.papel);
+
+if (eu) {
+  $("u-nome").textContent = eu.nome;
+  $("u-papel").textContent = " · " + eu.rotulo_papel + " · matrícula " + eu.matricula;
+  if (eu.papel === "agente") $("subtitulo").textContent = "Registre as visitas às ovitrampas, com ou sem rede.";
+  $("btn-sair").addEventListener("click", async () => {
+    try { await http(API + "/logout", "POST", {}, { semRedirecionar: true, limite: 5000 }); } catch (e) { /* sem rede: sai só deste aparelho */ }
+    limparPerfil(); location.replace("/login");
+  });
+}
+
+function atualizarIndicadores() {
+  const ano = $("sel-ano").value, ciclo = $("sel-ciclo").value;
+  $("kpi-ovitrampas").textContent = numero(resumo && resumo.ovitrampas);
+  $("kpi-agentes").textContent = numero(resumo && resumo.agentes);
+  $("rotulo-visitas").textContent = ano && ciclo ? "Visitas no ciclo " + doisDigitos(ciclo) + " de " + ano : "Visitas no ciclo";
+  const porCiclo = resumo && resumo.visitas_por_ciclo;
+  $("kpi-visitas").textContent = porCiclo && ciclo ? numero(porCiclo[ciclo] || 0) : "—";
+  $("rotulo-pendentes").textContent = ano ? "Aguardando contagem em " + ano : "Aguardando contagem";
+  $("kpi-pendentes").textContent = numero(resumo && resumo.pendentes);
+  $("atalho-coleta").href = ano && ciclo ? "/coleta?ano=" + ano + "&ciclo=" + ciclo : "/coleta";
+}
+
+async function carregar(ano) {
+  try {
+    resumo = await http(API + "/resumo" + (ano ? "?ano=" + ano : ""), "GET");
+  } catch (e) {
+    resumo = null;
+  }
+  atualizarIndicadores();
+  return resumo;
+}
+
+async function iniciar() {
+  if (!eu) return;
+  verificarServidor();
+  if (!gestor) return;
+  let cfg;
+  try { cfg = await http(API + "/config", "GET"); } catch (e) { return; }
+  const r = await carregar();
+  if (!r || !r.ano) return;
+  const selAno = $("sel-ano"), selCiclo = $("sel-ciclo");
+  selAno.replaceChildren(...r.anos.map(a => new Option(a, a)));
+  selAno.value = r.ano;
+  selCiclo.replaceChildren(...cfg.ciclos.map(c => new Option("Ciclo " + doisDigitos(c), c)));
+  const comDados = Object.keys(r.visitas_por_ciclo || {}).map(Number);
+  selCiclo.value = comDados.length ? Math.max(...comDados) : cfg.ciclos[0];   // começa no último ciclo que já tem visitas
+  selAno.disabled = selCiclo.disabled = false;
+  atualizarIndicadores();
+  selAno.addEventListener("change", async () => {
+    const antes = selCiclo.value;
+    await carregar(selAno.value);
+    selCiclo.value = antes;
+    atualizarIndicadores();
+  });
+  selCiclo.addEventListener("change", atualizarIndicadores);
+}
+iniciar();
+</script>
+</body>
+</html>

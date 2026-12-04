@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-apple.png">
+<title>Trocar senha · Ovitrampas</title>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+  <div class="conteudo">
+    <main>
+      <header class="titulo-pagina">
+        <div>
+          <h1>Trocar a senha</h1>
+          <p id="sub">Precisa de rede. Depois de trocar, a nova senha também vale para entrar sem rede neste aparelho.</p>
+        </div>
+      </header>
+      <div id="aviso" role="alert" hidden></div>
+      <section aria-labelledby="t-senha">
+        <h2 id="t-senha" class="passo"><span class="num" data-icone="chave"></span> Nova senha</h2>
+        <form id="form-senha" class="empilhado" novalidate>
+          <div class="grade">
+            <div class="campo"><label for="f_atual">Senha atual</label>
+              <input id="f_atual" type="password" autocomplete="current-password" required></div>
+            <div class="campo"><label for="f_nova">Nova senha</label>
+              <input id="f_nova" type="password" autocomplete="new-password" minlength="6" required>
+              <small class="dica">Pelo menos 6 caracteres, diferente da matrícula e da senha atual.</small></div>
+            <div class="campo"><label for="f_confirma">Repita a nova senha</label>
+              <input id="f_confirma" type="password" autocomplete="new-password" required></div>
+          </div>
+          <div class="acoes" style="margin-top:18px">
+            <button type="submit" id="btn-trocar">Trocar senha</button>
+            <a class="botao sec" id="btn-sair" href="/login">Sair</a>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/comum.js"></script>
+<script src="/offline.js"></script>
+<script>
+const p = exigirLogin();
+const aviso = $("aviso");
+function avisar(texto, tipo) { aviso.hidden = !texto; aviso.className = "alerta " + (tipo || ""); aviso.textContent = texto || ""; }
+if (p && p.trocar_senha) {
+  $("sub").textContent = "A sua senha ainda é a provisória (a matrícula). Escolha uma senha só sua para continuar.";
+  document.querySelector(".menu-itens").hidden = true;
+}
+$("btn-sair").addEventListener("click", async ev => {
+  ev.preventDefault();
+  try { await http(API + "/logout", "POST", {}, { semRedirecionar: true }); } catch (e) { /* sem rede: sai só deste aparelho */ }
+  limparPerfil(); location.replace("/login");
+});
+$("form-senha").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const atual = $("f_atual").value, nova = $("f_nova").value;
+  if (nova !== $("f_confirma").value) { avisar("As duas novas senhas não são iguais.", "erro"); return; }
+  const botao = $("btn-trocar"); botao.disabled = true; avisar("");
+  try {
+    const u = (await http(API + "/senha", "POST", { atual, nova })).usuario;
+    guardarPerfil(u);
+    try { await Credencial.guardar(u, nova); } catch (e) { /* sem banco local */ }
+    avisar("Senha trocada.", "ok");
+    setTimeout(() => location.replace("/"), 700);
+  } catch (e) {
+    avisar(e.rede ? "Sem rede: a troca de senha só funciona com conexão." : e.message, "erro");
+    botao.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

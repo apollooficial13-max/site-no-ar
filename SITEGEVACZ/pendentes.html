@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-apple.png">
+<title>Pendentes de contagem · Ovitrampas</title>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+  <div class="conteudo">
+    <main>
+      <header class="titulo-pagina">
+        <div>
+          <h1>Pendentes de contagem</h1>
+          <p>Visitas que os agentes já registraram e que esperam a data e a quantidade de ovos. Preencha e salve: a visita fica completa.</p>
+        </div>
+      </header>
+      <div id="alerta-status" class="alerta erro" role="alert" hidden></div>
+      <div id="aviso" role="status" hidden></div>
+
+      <section aria-labelledby="t-filtro">
+        <h2 id="t-filtro" class="passo"><span class="num" data-icone="lupa"></span> Filtro</h2>
+        <div class="grade-periodo">
+          <div class="campo"><label for="sel-ano">Ano</label><select id="sel-ano"></select></div>
+          <div class="campo"><label for="sel-ciclo">Ciclo</label><select id="sel-ciclo"></select></div>
+          <div class="campo"><label for="sel-ds">DS</label><select id="sel-ds"></select></div>
+          <div class="campo"><button type="button" id="btn-buscar" class="roxo">Buscar</button></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="t-lista">
+        <h2 id="t-lista" class="passo"><span class="num" data-icone="relogio"></span> Aguardando contagem <span class="contador" id="contador"></span></h2>
+        <div class="tabela" id="tabela" hidden>
+          <table>
+            <thead><tr><th class="fixa">Ovitrampa</th><th>Ciclo</th><th>Agente</th><th>Observação</th><th>Visita</th><th>Data da contagem</th><th>Ovos</th><th>Situação</th></tr></thead>
+            <tbody id="corpo"></tbody>
+          </table>
+        </div>
+        <p class="estado-vazio" id="vazio"><span class="ilustra" data-icone="relogio"></span><span id="texto-vazio">Carregando...</span></p>
+        <div class="barra-salvar" id="barra" hidden>
+          <span class="estado-salvo" id="estado-salvo"><span class="ponto"></span><span id="texto-salvo">Nada preenchido</span></span>
+          <button type="button" id="btn-salvar">Salvar preenchidas</button>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/comum.js"></script>
+<script src="/offline.js"></script>
+<script>
+const eu = exigirLogin(["analista", "admin"]);
+const hoje = (() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })();
+const ROTULO_OBS = { Completo: "Completo", Rec: "Rec · Recuperada" };
+const dataBR = iso => iso ? iso.split("-").reverse().join("/") : "—";
+const dois = n => String(n).padStart(2, "0");
+const aviso = $("aviso");
+let linhas = [];   // {p, tr, data, ovos, situacao}
+let periodoAno = null;
+
+function avisar(texto, tipo) {
+  aviso.hidden = !texto; aviso.className = "alerta " + (tipo || ""); aviso.textContent = texto || "";
+  if (texto) aviso.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+let anoDaRegra = 2026;   // a ordem das datas só vale a partir deste ano (vem de /api/config)
+
+function preenchida(l) { return l.data.value || l.ovos.value.trim() !== ""; }
+function atualizarBarra() {
+  const n = linhas.filter(preenchida).length;
+  $("barra").hidden = !linhas.length;
+  $("texto-salvo").textContent = n ? n + (n === 1 ? " visita preenchida, ainda não salva" : " visitas preenchidas, ainda não salvas") : "Nada preenchido";
+  $("estado-salvo").className = "estado-salvo" + (n ? " pendente" : "");
+  $("btn-salvar").disabled = !n;
+}
+
+function desenhar(lista) {
+  const corpo = $("corpo"); corpo.replaceChildren(); linhas = [];
+  lista.forEach(p => {
+    const tr = document.createElement("tr");
+    const td = (t, c) => { const x = document.createElement("td"); x.textContent = t; if (c) x.className = c; tr.append(x); return x; };
+    td(p.id + " · " + p.bairro, "fixa"); td(dois(p.ciclo)); td(p.agente, "quebra");
+    const tdo = document.createElement("td"); tdo.className = "obs";
+    const b = document.createElement("span"); b.className = "badge b-" + p.observacao.toLowerCase();
+    b.textContent = ROTULO_OBS[p.observacao] + (p.observacao === "Rec" && p.ano_recuperacao ? " (" + p.ano_recuperacao + ")" : "");
+    tdo.append(b); tr.append(tdo);
+    td(dataBR(p.data_visita));
+    const tdd = document.createElement("td"), data = document.createElement("input");
+    data.type = "date"; /* mesma data da visita ou depois */ data.min = periodoAno >= anoDaRegra ? p.data_visita : ""; data.max = hoje; data.setAttribute("aria-label", "Data da contagem de " + p.id);
+    data.style.minWidth = "150px"; tdd.append(data); tr.append(tdd);
+    const tdv = document.createElement("td"), ovos = document.createElement("input");
+    ovos.type = "number"; ovos.inputMode = "numeric"; ovos.min = "0"; ovos.step = "1"; ovos.placeholder = "0"; ovos.setAttribute("aria-label", "Ovos de " + p.id);
+    ovos.style.width = "110px"; tdv.append(ovos); tr.append(tdv);
+    const sit = td("Aguardando", "quebra situacao");
+    const l = { p, tr, data, ovos, sit };
+    [data, ovos].forEach(e => e.addEventListener("input", () => { sit.textContent = preenchida(l) ? "Preenchida, falta salvar" : "Aguardando"; sit.className = "quebra situacao" + (preenchida(l) ? " alterada" : ""); atualizarBarra(); }));
+    linhas.push(l); corpo.append(tr);
+  });
+  $("tabela").hidden = !lista.length; $("vazio").hidden = lista.length > 0;
+  atualizarBarra();
+}
+
+async function buscar() {
+  const ano = $("sel-ano").value, ciclo = $("sel-ciclo").value, ds = $("sel-ds").value;
+  if (linhas.some(preenchida) && !confirm("Há visitas preenchidas que ainda não foram salvas. Buscar de novo apaga o que foi digitado. Continuar?")) return;
+  $("texto-vazio").textContent = "Carregando..."; $("vazio").hidden = false; $("tabela").hidden = true;
+  try {
+    const r = await http(API + "/pendentes?ano=" + ano + (ciclo ? "&ciclo=" + ciclo : "") + (ds ? "&ds=" + encodeURIComponent(ds) : ""), "GET");
+    periodoAno = Number(ano);
+    desenhar(r.pendentes);
+    $("contador").textContent = "(" + r.total + (r.total > r.pendentes.length ? ", mostrando " + r.pendentes.length : "") + ")";
+    $("texto-vazio").textContent = "Nenhuma visita aguardando contagem neste filtro.";
+  } catch (e) {
+    desenhar([]); $("contador").textContent = "";
+    $("texto-vazio").textContent = e.rede ? "Sem rede: a lista de pendentes só carrega com conexão." : e.message;
+  }
+}
+
+$("btn-salvar").addEventListener("click", async () => {
+  const lote = linhas.filter(preenchida);
+  const itens = []; let faltou = 0;
+  lote.forEach(l => {
+    if (!l.data.value || l.ovos.value.trim() === "") { faltou++; l.sit.textContent = "Preencha a data e os ovos."; l.sit.className = "quebra situacao alterada"; return; }
+    itens.push({ l, item: { id_ciclo: l.p.id_ciclo, data_contagem: l.data.value, quantidade_ovos: l.ovos.value.trim() } });
+  });
+  if (!itens.length) { avisar("Preencha a data e a quantidade de ovos das visitas que quer salvar.", "erro"); return; }
+  const b = $("btn-salvar"); b.disabled = true;
+  try {
+    const r = await http(API + "/pendentes", "PUT", { ano: periodoAno, itens: itens.map(x => x.item) }, { limite: 60000 });
+    let ok = 0, problemas = faltou;
+    r.resultados.forEach((res, i) => {
+      const l = itens[i].l;
+      if (res.estado === "ok") { ok++; l.sit.textContent = "Salva"; l.sit.className = "quebra situacao nova"; l.data.disabled = l.ovos.disabled = true; l.fixada = true; }
+      else { problemas++; l.sit.textContent = res.mensagem; l.sit.className = "quebra situacao alterada"; if (res.estado === "ja_preenchido") { l.data.disabled = l.ovos.disabled = true; l.fixada = true; } }
+    });
+    setTimeout(() => { linhas = linhas.filter(l => { if (l.fixada && l.sit.textContent === "Salva") { l.tr.remove(); return false; } return true; }); atualizarBarra(); if (!linhas.length) { $("tabela").hidden = true; $("vazio").hidden = false; $("texto-vazio").textContent = "Nenhuma visita aguardando contagem neste filtro."; } }, 1200);
+    avisar(ok + (ok === 1 ? " visita completada." : " visitas completadas.") + (problemas ? " " + problemas + " com problema: veja a coluna Situação." : ""), problemas ? "aviso" : "ok");
+  } catch (e) {
+    avisar(e.rede ? "Sem rede: nada foi salvo. Tente de novo quando houver conexão (o que você digitou continua na tela)." : e.message, "erro");
+  } finally { atualizarBarra(); }
+});
+
+async function iniciar() {
+  if (!eu) return;
+  verificarServidor();
+  let anos = [new Date().getFullYear()];
+  try { const cfg = await http(API + "/config", "GET"); anoDaRegra = cfg.ano_data_contagem_obrigatoria; } catch (e) { /* usa o padrão */ }
+  try {
+    const r = await http(API + "/resumo", "GET");
+    if (r.anos && r.anos.length) anos = [...r.anos].sort((a, b) => b - a);
+  } catch (e) { /* mostra o erro na busca */ }
+  $("sel-ano").replaceChildren(...anos.map(a => new Option(a, a)));
+  $("sel-ciclo").replaceChildren(new Option("Todos", ""), ...Array.from({ length: 24 }, (_, i) => new Option("Ciclo " + dois(i + 1), i + 1)));
+  $("sel-ds").replaceChildren(new Option("Todos", ""), ...["DS I", "DS II", "DS III", "DS IV", "DS V", "DS VI", "DS VII", "DS VIII"].map(d => new Option(d, d)));
+  $("btn-buscar").onclick = buscar;
+  buscar();
+}
+iniciar();
+</script>
+</body>
+</html>

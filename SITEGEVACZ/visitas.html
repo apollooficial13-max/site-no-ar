@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/png" href="/img/icone.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-apple.png">
+<title>Registrar visita · Ovitrampas</title>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+  <div class="conteudo">
+    <main>
+      <header class="titulo-pagina">
+        <div>
+          <h1>Registrar visita</h1>
+          <p>Funciona sem rede: a visita fica guardada neste aparelho e sobe sozinha quando a rede voltar. A quantidade de ovos é informada depois pelo analista.</p>
+        </div>
+      </header>
+
+      <div id="aviso" role="status" hidden></div>
+      <div id="faixa-sessao" class="alerta aviso" hidden>
+        <span id="texto-sessao"></span> <a class="botao mini" id="link-sessao" href="/login?volta=%2Fvisitas">Entrar para enviar</a>
+      </div>
+      <p class="dica" id="estado-base" role="status"></p>
+
+      <section aria-labelledby="t-visita">
+        <h2 id="t-visita" class="passo"><span class="num" data-icone="prancheta"></span> Nova visita</h2>
+        <form id="form-visita" class="empilhado" novalidate>
+          <fieldset>
+            <legend><span class="ic-leg" data-icone="calendario"></span>Período</legend>
+            <div class="grade-periodo">
+              <div class="campo"><label for="sel-ano">Ano *</label><select id="sel-ano"></select></div>
+              <div class="campo"><label for="sel-ciclo">Ciclo * (24 por ano)</label><select id="sel-ciclo"></select></div>
+              <div class="campo"><label for="sel-ds">DS *</label><select id="sel-ds"></select></div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend><span class="ic-leg" data-icone="ovitrampa"></span>Ovitrampa</legend>
+            <div class="campo">
+              <label for="f_id">Id da ovitrampa *</label>
+              <div id="slot-id"></div>
+              <small class="dica" id="dica_id">Digite parte do Id (ex.: 1001) e escolha na lista.</small>
+            </div>
+            <div class="grade em-duas" style="margin-top:14px">
+              <div class="campo"><label for="a_bairro">Bairro <span class="etiqueta-auto">automático</span></label><input id="a_bairro" class="auto" readonly tabindex="-1"></div>
+              <div class="campo"><label for="a_endereco">Endereço <span class="etiqueta-auto">automático</span></label><input id="a_endereco" class="auto" readonly tabindex="-1"></div>
+              <div class="campo"><label for="a_lat">Latitude <span class="etiqueta-auto">automático</span></label><input id="a_lat" class="auto" readonly tabindex="-1"></div>
+              <div class="campo"><label for="a_lon">Longitude <span class="etiqueta-auto">automático</span></label><input id="a_lon" class="auto" readonly tabindex="-1"></div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend><span class="ic-leg" data-icone="tag"></span>Resultado da visita</legend>
+            <div class="campo">
+              <span class="rotulo-grupo" id="l-obs" style="font-weight:600;font-size:.9rem">Observação *</span>
+              <div class="opcoes" role="radiogroup" aria-labelledby="l-obs" id="opcoes-obs"></div>
+            </div>
+            <div class="grade" style="margin-top:14px">
+              <div class="campo" id="c-data"><label for="f_data">Data da visita *</label><input id="f_data" type="date"></div>
+              <div class="campo" id="c-rec" hidden><label for="f_ano_rec">Ano da recuperação <span class="opcional">(opcional)</span></label>
+                <input id="f_ano_rec" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Ex.: 2025"></div>
+            </div>
+            <p class="dica" id="dica-obs"></p>
+          </fieldset>
+
+          <div class="acoes" style="margin-top:18px">
+            <button type="submit" id="btn-guardar"><span data-icone="nuvem"></span> Guardar visita</button>
+            <button type="button" id="btn-limpar" class="sec">Limpar</button>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="t-fila">
+        <h2 id="t-fila" class="passo"><span class="num" data-icone="relogio"></span> Neste aparelho <span class="contador" id="contador-fila"></span></h2>
+        <p class="dica" style="margin-top:0">Visitas guardadas que ainda não foram enviadas. Quando o envio dá certo, a visita sai desta lista.</p>
+        <div class="tabela" id="tabela-fila" hidden>
+          <table>
+            <thead><tr><th class="fixa">Ovitrampa</th><th>Ciclo</th><th>Observação</th><th>Data</th><th>Situação</th><th>Ações</th></tr></thead>
+            <tbody id="corpo-fila"></tbody>
+          </table>
+        </div>
+        <p class="estado-vazio" id="vazio-fila"><span class="ilustra" data-icone="nuvem"></span><span>Nenhuma visita esperando envio.</span></p>
+        <div class="acoes" style="margin-top:14px">
+          <button type="button" id="btn-enviar" class="roxo"><span data-icone="nuvem"></span> Enviar agora</button>
+          <button type="button" id="btn-copia" class="sec">Salvar cópia em arquivo</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="t-enviadas">
+        <h2 id="t-enviadas" class="passo"><span class="num" data-icone="visitas"></span> Minhas visitas enviadas <span class="contador" id="contador-env"></span></h2>
+        <div class="filtro-periodo" style="margin-bottom:14px">
+          <label>Ano <select id="env-ano"></select></label>
+          <button type="button" id="btn-atualizar" class="sec mini">Atualizar</button>
+        </div>
+        <div class="tabela" id="tabela-env" hidden>
+          <table>
+            <thead><tr><th class="fixa">Ovitrampa</th><th>Ciclo</th><th>Observação</th><th>Data da visita</th><th>Ovos</th><th>Situação</th></tr></thead>
+            <tbody id="corpo-env"></tbody>
+          </table>
+        </div>
+        <p class="estado-vazio" id="vazio-env"><span class="ilustra" data-icone="visitas"></span><span id="texto-env">Carregando...</span></p>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/comum.js"></script>
+<script src="/offline.js"></script>
+<script>
+const eu = exigirLogin(["agente"]);
+const hoje = (() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })();
+const anoAtual = Number(hoje.slice(0, 4));
+const OBS = ["Completo", "F", "E", "R", "D", "Rec"];
+const ROTULO_OBS = { Completo: "Completo", F: "F · Fechado", E: "E · Extraviado", R: "R · Recusado", D: "D · Desocupado", Rec: "Rec · Recuperada" };
+const COM_DATA = ["Completo", "Rec"];
+const dataBR = iso => iso ? iso.split("-").reverse().join("/") : "—";
+const dois = n => String(n).padStart(2, "0");
+const aviso = $("aviso");
+let escolhida = null;   // ovitrampa escolhida na lista
+
+function avisar(texto, tipo) {
+  aviso.hidden = !texto; aviso.className = "alerta " + (tipo || ""); aviso.textContent = texto || "";
+  if (texto) aviso.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function lembrar(chave, valor) { try { localStorage.setItem(chave, valor); } catch (e) { /* nada */ } }
+function recordar(chave) { try { return localStorage.getItem(chave); } catch (e) { return null; } }
+
+// ---- Formulário ----
+function montarPeriodo() {
+  const anos = [anoAtual, anoAtual - 1];
+  $("sel-ano").replaceChildren(...anos.map(a => new Option(a, a)));
+  $("env-ano").replaceChildren(...anos.map(a => new Option(a, a)));
+  $("sel-ciclo").replaceChildren(new Option("Selecione...", ""), ...Array.from({ length: 24 }, (_, i) => new Option("Ciclo " + dois(i + 1), i + 1)));
+  const guardado = JSON.parse(recordar("ovt_periodo_" + eu.matricula) || "{}");
+  if (guardado.ano && anos.includes(guardado.ano)) $("sel-ano").value = guardado.ano;
+  if (guardado.ciclo) $("sel-ciclo").value = guardado.ciclo;
+  montarDS(guardado.ds);
+  $("f_data").value = hoje; $("f_data").max = hoje;
+  $("opcoes-obs").replaceChildren(...OBS.map(o => {
+    const l = document.createElement("label"); l.className = "b-" + o.toLowerCase();
+    const i = document.createElement("input"); i.type = "radio"; i.name = "obs"; i.value = o;
+    l.append(i, document.createTextNode(ROTULO_OBS[o]));
+    return l;
+  }));
+}
+function montarDS(escolher) {
+  const base = Base_memoria();
+  const dss = base ? [...new Set(base.itens.map(i => i.ds))].sort() : ["DS I", "DS II", "DS III", "DS IV", "DS V", "DS VI", "DS VII", "DS VIII"];
+  const atual = escolher || $("sel-ds").value;
+  $("sel-ds").replaceChildren(new Option("Selecione...", ""), ...dss.map(d => new Option(d, d)));
+  if (atual && dss.includes(atual)) $("sel-ds").value = atual;
+}
+const Base_memoria = () => Base._mem ? Base._mem() : null;
+
+function preencherAuto(o) {
+  escolhida = o;
+  $("a_bairro").value = o ? (o.bairro + (o.area ? " · " + o.area : "")) : "";
+  $("a_endereco").value = o ? o.endereco : "";
+  $("a_lat").value = o && o.latitude != null ? String(o.latitude).replace(".", ",") : "";
+  $("a_lon").value = o && o.longitude != null ? String(o.longitude).replace(".", ",") : "";
+}
+
+const campoId = document.createElement("input"); campoId.id = "f_id"; campoId.maxLength = 8; campoId.placeholder = "Ex.: REC1001";
+campoId.style.textTransform = "uppercase";
+$("slot-id").append(criarBusca(campoId, {
+  titulo: "Ovitrampas", vazio: "Nenhuma ovitrampa com esse Id neste DS.", espera: 120,
+  buscar: async texto => {
+    if (!$("sel-ds").value) throw new Error("Escolha o DS primeiro.");
+    if (!Base_memoria()) throw new Error("A lista de ovitrampas ainda não está neste aparelho. Abra esta página com rede uma vez.");
+    return Base.buscar(texto, $("sel-ds").value, 12);
+  },
+  rotulo: o => o.id + " · " + o.bairro, texto: o => o.id,
+  escolheu: o => { preencherAuto(o); mensagem($("dica_id"), o.ds + " · " + o.bairro, "dica ok"); },
+  digitou: () => { preencherAuto(null); mensagem($("dica_id"), "Digite parte do Id (ex.: 1001) e escolha na lista.", "dica"); },
+  saiu: () => {
+    if (escolhida) return;
+    const o = Base.porId(campoId.value);                  // digitou o Id inteiro e não tocou na lista
+    if (o && o.ds === $("sel-ds").value) { preencherAuto(o); mensagem($("dica_id"), o.ds + " · " + o.bairro, "dica ok"); }
+  },
+}));
+
+function atualizarObs() {
+  const obs = (document.querySelector('input[name="obs"]:checked') || {}).value;
+  $("c-data").hidden = !COM_DATA.includes(obs);
+  $("c-rec").hidden = obs !== "Rec";
+  $("dica-obs").textContent = obs === "Completo" || obs === "Rec" ? "A quantidade de ovos será informada pelo analista depois da contagem." : (obs ? "Sem data e sem ovos para esta observação." : "");
+}
+document.addEventListener("change", ev => { if (ev.target.name === "obs") atualizarObs(); });
+$("sel-ds").addEventListener("change", () => { preencherAuto(null); campoId.value = ""; mensagem($("dica_id"), "Digite parte do Id (ex.: 1001) e escolha na lista.", "dica"); });
+
+function limpar() {
+  preencherAuto(null); campoId.value = "";
+  document.querySelectorAll('input[name="obs"]').forEach(r => { r.checked = false; });
+  $("f_ano_rec").value = ""; $("f_data").value = hoje;
+  atualizarObs(); mensagem($("dica_id"), "Digite parte do Id (ex.: 1001) e escolha na lista.", "dica");
+}
+$("btn-limpar").onclick = () => { limpar(); avisar(""); campoId.focus(); };
+
+$("form-visita").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const botao = $("btn-guardar"); botao.disabled = true;
+  try {
+    const ano = Number($("sel-ano").value), ciclo = Number($("sel-ciclo").value), ds = $("sel-ds").value;
+    const obs = (document.querySelector('input[name="obs"]:checked') || {}).value;
+    if (!ciclo) throw new Error("Escolha o ciclo.");
+    if (!ds) throw new Error("Escolha o DS.");
+    const o = escolhida || Base.porId(campoId.value);
+    if (!o || o.ds !== ds) throw new Error(Base_memoria() ? "Escolha na lista uma ovitrampa do " + ds + "." : "A lista de ovitrampas ainda não está neste aparelho. Abra esta página com rede uma vez.");
+    if (!obs) throw new Error("Escolha a observação.");
+    const v = { ano, ciclo, ds, id: o.id, observacao: obs, ano_recuperacao: null, data_visita: null };
+    if (COM_DATA.includes(obs)) {
+      v.data_visita = $("f_data").value;
+      if (!v.data_visita) throw new Error("Informe a data da visita.");
+      if (v.data_visita > hoje) throw new Error("A data da visita não pode ser no futuro.");
+    }
+    if (obs === "Rec" && $("f_ano_rec").value.trim()) {
+      const a = Number($("f_ano_rec").value.trim());
+      if (!Number.isInteger(a) || a < 2000 || a > ano) throw new Error("O ano da recuperação precisa estar entre 2000 e " + ano + ".");
+      v.ano_recuperacao = a;
+    }
+    await Fila.adicionar(eu.matricula, v);
+    lembrar("ovt_periodo_" + eu.matricula, JSON.stringify({ ano, ciclo, ds }));
+    limpar();
+    avisar("Visita de " + o.id + " guardada neste aparelho." + (navigator.onLine === false ? " Será enviada quando houver rede." : " Enviando..."), "ok");
+    campoId.focus();
+    await enviar(true);
+  } catch (e) {
+    avisar(e.message, "erro");
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+// ---- Fila ----
+const rotuloEstado = { pendente: "Aguardando envio", conflito: "Recusada: já existe visita", erro: "Recusada" };
+async function desenharFila() {
+  let lista = [];
+  try { lista = await Fila.listar(eu.matricula); } catch (e) { avisar("Este navegador não permite guardar dados no aparelho; sem rede não será possível registrar.", "erro"); }
+  const corpo = $("corpo-fila"); corpo.replaceChildren();
+  lista.forEach(i => {
+    const tr = document.createElement("tr");
+    const td = (t, c) => { const x = document.createElement("td"); x.textContent = t; if (c) x.className = c; tr.append(x); return x; };
+    td(i.id + " · " + i.ds, "fixa"); td(dois(i.ciclo) + "/" + i.ano);
+    const tdo = document.createElement("td"); tdo.className = "obs";
+    const b = document.createElement("span"); b.className = "badge b-" + i.observacao.toLowerCase();
+    b.textContent = ROTULO_OBS[i.observacao] + (i.observacao === "Rec" && i.ano_recuperacao ? " (" + i.ano_recuperacao + ")" : "");
+    tdo.append(b); tr.append(tdo);
+    td(dataBR(i.data_visita));
+    const sit = td(rotuloEstado[i.estado] + (i.mensagem ? ": " + i.mensagem : ""), "quebra situacao" + (i.estado === "pendente" ? "" : " alterada"));
+    const tda = document.createElement("td"); tda.className = "botoes";
+    const bt = (txt, cls, f) => { const x = document.createElement("button"); x.type = "button"; x.className = "mini " + cls; x.textContent = txt; x.addEventListener("click", f); return x; };
+    if (i.estado !== "pendente") tda.append(bt("Tentar de novo", "editar", async () => { await Fila.tentarDeNovo(i.uuid); enviar(true); }));
+    tda.append(bt("Descartar", "perigo", async () => { if (confirm("Descartar a visita de " + i.id + "? Ela não será enviada.")) await Fila.descartar(i.uuid); }));
+    tr.append(tda);
+    corpo.append(tr);
+  });
+  $("tabela-fila").hidden = !lista.length; $("vazio-fila").hidden = lista.length > 0;
+  $("contador-fila").textContent = lista.length ? "(" + lista.length + ")" : "";
+  $("btn-enviar").hidden = !lista.some(i => i.estado === "pendente");
+  $("btn-copia").hidden = !lista.length;
+}
+document.addEventListener("fila-mudou", desenharFila);
+
+// O resultado de TODO envio (automático ou pelo botão) chega aqui.
+function mostrarResultado(r) {
+  $("faixa-sessao").hidden = r.parou !== "sessao";
+  if (r.parou === "sessao") $("texto-sessao").textContent = "Para enviar as visitas é preciso entrar de novo com rede (a sessão neste aparelho venceu).";
+  else if (r.parou === "senha") { location.replace("/senha"); return; }
+  else if (r.parou === "outra_conta") avisar("Há visitas de outra matrícula neste aparelho. Entre com ela para enviá-las.", "aviso");
+  if (r.enviadas) { avisar(r.enviadas + (r.enviadas === 1 ? " visita enviada" : " visitas enviadas") + " ao servidor.", "ok"); carregarEnviadas(); }
+}
+document.addEventListener("sync-resultado", ev => mostrarResultado(ev.detail));
+
+async function enviar(silencioso) {
+  const r = await Fila.sincronizar();
+  if (!silencioso && r.parou === "rede") avisar("Sem rede agora. As visitas continuam guardadas e sobem quando a rede voltar.", "aviso");
+  else if (!silencioso && r.parou === "servidor") avisar("O servidor não aceitou o envio agora. As visitas continuam guardadas.", "aviso");
+  return r;
+}
+$("btn-enviar").onclick = async () => { const b = $("btn-enviar"); b.disabled = true; try { await enviar(false); } finally { b.disabled = false; } };
+$("btn-copia").onclick = () => Fila.exportar(eu.matricula);
+
+// ---- Visitas já enviadas ----
+async function carregarEnviadas() {
+  const ano = $("env-ano").value;
+  try {
+    const r = await http(API + "/minhas-visitas?ano=" + ano, "GET", null, { semRedirecionar: true, limite: 15000 });
+    const corpo = $("corpo-env"); corpo.replaceChildren();
+    r.visitas.forEach(v => {
+      const tr = document.createElement("tr");
+      const td = (t, c) => { const x = document.createElement("td"); x.textContent = t; if (c) x.className = c; tr.append(x); return x; };
+      td(v.id + " · " + v.ds, "fixa"); td(dois(v.ciclo));
+      const tdo = document.createElement("td"); tdo.className = "obs";
+      const b = document.createElement("span"); b.className = "badge b-" + v.observacao.toLowerCase();
+      b.textContent = ROTULO_OBS[v.observacao] + (v.observacao === "Rec" && v.ano_recuperacao ? " (" + v.ano_recuperacao + ")" : ""); tdo.append(b); tr.append(tdo);
+      td(dataBR(v.data_visita)); td(v.quantidade_ovos == null ? "—" : String(v.quantidade_ovos));
+      td(v.estado === "pendente" ? "Aguardando contagem" : "Concluída", "situacao" + (v.estado === "pendente" ? " alterada" : " nova"));
+      corpo.append(tr);
+    });
+    $("tabela-env").hidden = !r.visitas.length; $("vazio-env").hidden = r.visitas.length > 0;
+    $("texto-env").textContent = "Nenhuma visita sua enviada em " + ano + ".";
+    $("contador-env").textContent = r.total ? "(" + r.total + (r.total > r.visitas.length ? ", mostrando as " + r.visitas.length + " últimas" : "") + ")" : "";
+  } catch (e) {
+    $("tabela-env").hidden = true; $("vazio-env").hidden = false;
+    $("texto-env").textContent = e.rede ? "Sem rede: as visitas já enviadas aparecem aqui quando houver conexão." : e.message;
+  }
+}
+$("btn-atualizar").onclick = carregarEnviadas; $("env-ano").addEventListener("change", carregarEnviadas);
+
+// ---- Lista de ovitrampas no aparelho ----
+function mostrarBase(reg) {
+  const el = $("estado-base");
+  if (!reg) { el.textContent = "A lista de ovitrampas ainda não está neste aparelho. Abra esta página com rede uma vez."; el.className = "dica erro"; return; }
+  el.textContent = reg.itens.length.toLocaleString("pt-BR") + " ovitrampas neste aparelho (atualizada em " + new Date(reg.baixada_em).toLocaleDateString("pt-BR") + ").";
+  el.className = "dica ok";
+}
+
+async function iniciar() {
+  if (!eu) return;
+  verificarServidor();
+  montarPeriodo();
+  atualizarObs();
+  let reg = await Base.carregar();
+  mostrarBase(reg); montarDS();
+  if (navigator.onLine !== false) {
+    try { reg = await Base.atualizar(); mostrarBase(reg); montarDS(); } catch (e) { /* sem rede: segue com a lista do aparelho */ }
+  }
+  const guardado = JSON.parse(recordar("ovt_periodo_" + eu.matricula) || "{}");
+  if (guardado.ds) $("sel-ds").value = guardado.ds;
+  await desenharFila();
+  carregarEnviadas();
+}
+iniciar();
+</script>
+</body>
+</html>
